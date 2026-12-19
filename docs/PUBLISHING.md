@@ -1,5 +1,10 @@
 # Packaging & publishing notes
 
+> Release repository: https://github.com/Lonelylongly/dsh-pet-lcd
+> The remaining submission step (after the repository has existed for one day)
+> is to add `submission/Lonelylongly__dsh-pet-lcd.yml` to awesome-dsh-plugin as
+> `data/plugins/Lonelylongly__dsh-pet-lcd.yml` via a PR.
+
 ## Skill or plugin?
 
 `dsh-pet-lcd` is a **DSH bundle/plugin**, not a skill. A skill is a markdown

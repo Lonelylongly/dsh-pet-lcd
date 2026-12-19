@@ -4,6 +4,14 @@
   "description": "Mirror dsh-pet work-state animations onto a Lian Li HydroShift 480x480 LCD over HID.",
   "license": "MIT",
   "author": "dsh-pet-lcd contributors",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Lonelylongly/dsh-pet-lcd.git"
+  },
+  "homepage": "https://github.com/Lonelylongly/dsh-pet-lcd#readme",
+  "bugs": {
+    "url": "https://github.com/Lonelylongly/dsh-pet-lcd/issues"
+  },
   "keywords": [
     "dsh",
     "dsh-plugin",
