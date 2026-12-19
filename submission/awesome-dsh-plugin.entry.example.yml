@@ -1,0 +1,9 @@
+# Copy this file to awesome-dsh-plugin as:
+#   data/plugins/<OWNER>__<REPO>.yml
+# Replace OWNER and REPO first. Do not commit this comment in the submission file.
+url: https://github.com/OWNER/REPO
+name: OWNER/REPO
+category: fun
+description:
+  en: Mirrors dsh-pet work-state animations onto a Lian Li HydroShift 480x480 LCD over HID on Windows.
+  zh: 把 dsh-pet 的工作状态动画通过 HID 实时投到联力隐流一代 480×480 水冷屏（Windows）。

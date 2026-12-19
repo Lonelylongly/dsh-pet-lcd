@@ -1,0 +1,6 @@
+- insert:
+    - id: dsh-pet-lcd
+      name: 'dsh-pet-lcd'
+      config:
+        successHoldMs: 6000
+        errorHoldMs: 8000

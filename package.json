@@ -1,0 +1,64 @@
+{
+  "name": "dsh-pet-lcd",
+  "version": "0.1.0",
+  "description": "Mirror dsh-pet work-state animations onto a Lian Li HydroShift 480x480 LCD over HID.",
+  "license": "MIT",
+  "author": "dsh-pet-lcd contributors",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "desktop-pet",
+    "lian-li",
+    "hydroshift",
+    "lcd"
+  ],
+  "type": "module",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.png"
+  },
+  "icon": "icon.png",
+  "os": [
+    "win32"
+  ],
+  "cpu": [
+    "x64"
+  ],
+  "engines": {
+    "dsh": "^0.3.0-rc.3"
+  },
+  "files": [
+    "index.js",
+    "cordis.patch.yml",
+    "locale",
+    "docs",
+    "icon.png",
+    "helper",
+    "assets",
+    "tools",
+    "deps",
+    "licenses",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md",
+    "README.md",
+    "README.en.md",
+    "screenshots.json"
+  ],
+  "scripts": {
+    "build:gui": "powershell -NoProfile -ExecutionPolicy Bypass -File tools\\build_gui.ps1",
+    "pack:dry": "npm pack --dry-run"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "compatibility": {
+      "dshReleases": {
+        "0.3.0-rc.3": "compatible"
+      }
+    }
+  }
+}

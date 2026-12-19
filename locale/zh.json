@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "桌宠水冷屏（dsh-pet-lcd）",
+    "description": "把 dsh-pet 的工作状态同步到联力隐流一代 480×480 LCD 水冷屏。宿主插件只做状态桥接；用 tools/lcd_on.cmd 启动提权推流助手后才真正点亮屏幕。",
+    "detail": "docs/DETAIL.md"
+  }
+}

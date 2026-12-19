@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Desktop pet on the cooler LCD",
+    "description": "Bridges dsh-pet work states to a Lian Li HydroShift 480x480 LCD. The host plugin writes a tiny state file; launch tools/lcd_on.cmd to start the elevated HID streamer.",
+    "detail": "docs/DETAIL.md"
+  }
+}
