@@ -28,9 +28,10 @@ Double-click `桌宠水冷屏.exe` in the workspace root (same binary as `tools/
 
 1. Click **开启水冷屏** (start) → **运行中 · 实时同步**
 2. Click **关闭并恢复 L-Connect** (stop) when done
-3. Bottom checkbox **最小化时收起到系统托盘** (default on): minimizing hides the window in the notification area and keeps streaming. Double-click the tray icon to restore; right-click for open/start/stop/exit.
-4. Closing the window (X) asks for confirmation, then stops streaming and restores L-Connect.
-5. A desktop shortcut named **桌宠水冷屏** is created for convenience.
+3. Bottom checkbox **最小化时收起到系统托盘** (default on): minimizing hides the window in the notification area and keeps streaming. **Single-click or double-click** the tray icon to restore (and double-clicking the desktop shortcut also wakes the hidden window); right-click for open/start/stop/exit.
+4. Bottom checkbox **开机自启动（登录后启动并收起到托盘）**: creates a logon-triggered Windows scheduled task `DSH-Pet-LCD-AutoStart` that launches the controller elevated at sign-in, hidden to the tray (no UAC prompt). It does **not** auto-start streaming; use the tray menu. Unchecking deletes the task.
+5. Closing the window (X) asks for confirmation, then stops streaming and restores L-Connect.
+6. A desktop shortcut named **桌宠水冷屏** is created for convenience.
 
 ## CLI fallback
 

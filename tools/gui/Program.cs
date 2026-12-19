@@ -13,20 +13,34 @@ namespace DshPetLcd.Gui
     internal static class Program
     {
         [STAThread]
-        private static void Main()
+        private static void Main(string[] args)
         {
+            bool startHidden = false;
+            foreach (string arg in args)
+                if (string.Equals(arg, "--tray", StringComparison.OrdinalIgnoreCase)) startHidden = true;
             bool createdNew;
             using (Mutex onlyOne = new Mutex(true, @"Local\DshPetLcdGuiSingleInstance", out createdNew))
             {
                 if (!createdNew)
                 {
-                    MessageBox.Show("桌宠水冷屏已经在运行了。\n\n请切换到已经打开的窗口（也可以查看任务栏）。", "桌宠水冷屏", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    bool signaled = false;
+                    try
+                    {
+                        using (EventWaitHandle showEvent = EventWaitHandle.OpenExisting(@"Local\DshPetLcdShowWindow"))
+                        {
+                            showEvent.Set();
+                            signaled = true;
+                        }
+                    }
+                    catch { }
+                    if (!signaled)
+                        MessageBox.Show("桌宠水冷屏已经在运行了。\n\n请双击右下角托盘图标或从托盘菜单选择「打开控制窗口」。", "桌宠水冷屏", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return;
                 }
                 GC.KeepAlive(onlyOne);
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
-                Application.Run(new MainForm());
+                Application.Run(new MainForm(startHidden));
             }
         }
     }
@@ -64,9 +78,16 @@ namespace DshPetLcd.Gui
         private ToolStripMenuItem _trayStart;
         private ToolStripMenuItem _trayStop;
         private CheckBox _chkTray;
+        private CheckBox _chkAutoStart;
         private string _trayPrefFile;
         private bool _minimizeToTray = true;
         private bool _trayBalloonShown = false;
+        private bool _startHidden = false;
+        private bool _autoStartBusy = false;
+        private EventWaitHandle _showEvent;
+        private Thread _showWaiter;
+        private bool _showThreadStop = false;
+        private const string AutoStartTaskName = "DSH-Pet-LCD-AutoStart";
 
         private string _rawState = "stopped";
         private string _detail = "";
@@ -78,8 +99,9 @@ namespace DshPetLcd.Gui
         private bool _allowClose = false;
         private bool _stopWritten = false;
 
-        public MainForm()
+        public MainForm(bool startHidden)
         {
+            _startHidden = startHidden;
             string home = Environment.GetEnvironmentVariable("DSH_HOME");
             if (string.IsNullOrEmpty(home))
             {
@@ -103,11 +125,40 @@ namespace DshPetLcd.Gui
 
             InitializeUi();
             InitializeTray();
+            try
+            {
+                _showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\DshPetLcdShowWindow");
+                _showWaiter = new Thread(delegate()
+                {
+                    while (true)
+                    {
+                        try { _showEvent.WaitOne(); } catch { break; }
+                        if (_showThreadStop || IsDisposed) break;
+                        try { BeginInvoke(new Action(RestoreFromTray)); } catch { break; }
+                    }
+                });
+                _showWaiter.IsBackground = true;
+                _showWaiter.Start();
+            }
+            catch { }
+            try
+            {
+                _autoStartBusy = true;
+                _chkAutoStart.Checked = AutoStartTaskExists();
+            }
+            catch { }
+            finally { _autoStartBusy = false; }
             _timer = new System.Windows.Forms.Timer();
             _timer.Interval = 500;
             _timer.Tick += OnTick;
             _timer.Start();
             OnTick(null, EventArgs.Empty);
+        }
+
+        protected override void OnShown(EventArgs e)
+        {
+            base.OnShown(e);
+            if (_startHidden) BeginInvoke(new Action(HideToTray));
         }
 
         private static string FindScript(string baseDir)
@@ -127,7 +178,7 @@ namespace DshPetLcd.Gui
             this.BackColor = _bg;
             this.ForeColor = _text;
             this.Font = new Font("Microsoft YaHei UI", 9F);
-            this.ClientSize = new Size(448, 356);
+            this.ClientSize = new Size(448, 382);
             this.FormBorderStyle = FormBorderStyle.FixedSingle;
             this.MaximizeBox = false;
             this.StartPosition = FormStartPosition.CenterScreen;
@@ -257,12 +308,23 @@ namespace DshPetLcd.Gui
             _chkTray.CheckedChanged += OnTrayPrefChanged;
             this.Controls.Add(_chkTray);
 
+            _chkAutoStart = new CheckBox();
+            _chkAutoStart.Text = "开机自启动（登录后启动并收起到托盘）";
+            _chkAutoStart.Font = new Font("Microsoft YaHei UI", 9F);
+            _chkAutoStart.ForeColor = Color.FromArgb(190, 220, 238);
+            _chkAutoStart.BackColor = _bg;
+            _chkAutoStart.AutoSize = true;
+            _chkAutoStart.Location = new Point(24, 317);
+            _chkAutoStart.Cursor = Cursors.Hand;
+            _chkAutoStart.CheckedChanged += OnAutoStartChanged;
+            this.Controls.Add(_chkAutoStart);
+
             _logLink = new LinkLabel();
             _logLink.Text = "查看日志";
             _logLink.LinkColor = Color.FromArgb(104, 190, 232);
             _logLink.ActiveLinkColor = _cyan;
             _logLink.AutoSize = true;
-            _logLink.Location = new Point(375, 331);
+            _logLink.Location = new Point(375, 353);
             _logLink.LinkClicked += OnLogClick;
             this.Controls.Add(_logLink);
 
@@ -271,12 +333,13 @@ namespace DshPetLcd.Gui
             version.Font = new Font("Segoe UI", 7.5F);
             version.ForeColor = Color.FromArgb(70, 99, 122);
             version.AutoSize = true;
-            version.Location = new Point(24, 335);
+            version.Location = new Point(24, 357);
             this.Controls.Add(version);
 
             _tip = new ToolTip();
             _tip.SetToolTip(_statusSub, "");
             _tip.SetToolTip(_chkTray, "勾选：点击窗口最小化按钮时收起到系统托盘；\n取消：按 Windows 默认方式最小化到任务栏。\n托盘图标右键可以退出程序。");
+            _tip.SetToolTip(_chkAutoStart, "勾选后创建一个 Windows 计划任务：\n登录此账户时以管理员权限启动控制软件，并收起到托盘（不弹 UAC）。\n它不会自动开启水冷屏推流，需要时从托盘点「开启水冷屏」。\n取消勾选会删除该计划任务。");
         }
 
         private void InitializeTray()
@@ -306,6 +369,7 @@ namespace DshPetLcd.Gui
             _notifyIcon.Text = "桌宠水冷屏";
             _notifyIcon.ContextMenuStrip = _trayMenu;
             _notifyIcon.Visible = true;
+            _notifyIcon.MouseClick += delegate(object sender, MouseEventArgs me) { if (me.Button == MouseButtons.Left) RestoreFromTray(); };
             _notifyIcon.DoubleClick += delegate { RestoreFromTray(); };
         }
 
@@ -566,6 +630,115 @@ namespace DshPetLcd.Gui
             try { File.WriteAllText(_trayPrefFile, _minimizeToTray ? "1" : "0"); } catch { }
         }
 
+        private static string RunSchtasks(string arguments, out int exitCode)
+        {
+            exitCode = -1;
+            try
+            {
+                ProcessStartInfo psi = new ProcessStartInfo();
+                psi.FileName = Path.Combine(Environment.SystemDirectory, "schtasks.exe");
+                psi.Arguments = arguments;
+                psi.UseShellExecute = false;
+                psi.CreateNoWindow = true;
+                psi.RedirectStandardOutput = true;
+                psi.RedirectStandardError = true;
+                using (Process p = Process.Start(psi))
+                {
+                    string stdout = p.StandardOutput.ReadToEnd();
+                    string stderr = p.StandardError.ReadToEnd();
+                    if (!p.WaitForExit(15000)) { try { p.Kill(); } catch { } return "timeout"; }
+                    exitCode = p.ExitCode;
+                    return (stdout + "\n" + stderr).Trim();
+                }
+            }
+            catch (Exception ex) { return ex.Message; }
+        }
+
+        private static bool AutoStartTaskExists()
+        {
+            int code;
+            RunSchtasks("/Query /TN \"" + AutoStartTaskName + "\"", out code);
+            return code == 0;
+        }
+
+        private static string XmlEsc(string s)
+        {
+            return System.Security.SecurityElement.Escape(s ?? "");
+        }
+
+        private static string BuildAutoStartXml()
+        {
+            string exe = Application.ExecutablePath;
+            string user = System.Security.Principal.WindowsIdentity.GetCurrent().Name;
+            string wd = Path.GetDirectoryName(exe);
+            StringBuilder sb = new StringBuilder();
+            sb.AppendLine("<?xml version=\"1.0\" encoding=\"UTF-16\"?>");
+            sb.AppendLine("<Task version=\"1.4\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">");
+            sb.AppendLine("  <RegistrationInfo><Description>Start dsh-pet-lcd in the system tray at logon.</Description><Author>dsh-pet-lcd</Author></RegistrationInfo>");
+            sb.AppendLine("  <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>" + XmlEsc(user) + "</UserId></LogonTrigger></Triggers>");
+            sb.AppendLine("  <Principals><Principal id=\"Author\"><UserId>" + XmlEsc(user) + "</UserId><LogonType>InteractiveToken</LogonType><RunLevel>HighestAvailable</RunLevel></Principal></Principals>");
+            sb.AppendLine("  <Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><AllowHardTerminate>true</AllowHardTerminate><StartWhenAvailable>true</StartWhenAvailable><RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable><IdleSettings><StopOnIdleEnd>false</StopOnIdleEnd><RestartOnIdle>false</RestartOnIdle></IdleSettings><AllowStartOnDemand>true</AllowStartOnDemand><Enabled>true</Enabled><Hidden>false</Hidden><RunOnlyIfIdle>false</RunOnlyIfIdle><WakeToRun>false</WakeToRun><ExecutionTimeLimit>PT0S</ExecutionTimeLimit><Priority>7</Priority></Settings>");
+            sb.AppendLine("  <Actions Context=\"Author\"><Exec><Command>" + XmlEsc(exe) + "</Command><Arguments>--tray</Arguments><WorkingDirectory>" + XmlEsc(wd) + "</WorkingDirectory></Exec></Actions>");
+            sb.AppendLine("</Task>");
+            return sb.ToString();
+        }
+
+        private void OnAutoStartChanged(object sender, EventArgs e)
+        {
+            if (_autoStartBusy) return;
+            bool want = _chkAutoStart.Checked;
+            _autoStartBusy = true;
+            this.Cursor = Cursors.WaitCursor;
+            try
+            {
+                int code = -1;
+                string output;
+                if (want)
+                {
+                    string xmlPath = Path.Combine(_dataDir, "autostart_task.xml");
+                    Directory.CreateDirectory(_dataDir);
+                    File.WriteAllText(xmlPath, BuildAutoStartXml(), Encoding.Unicode);
+                    output = RunSchtasks("/Create /TN \"" + AutoStartTaskName + "\" /XML \"" + xmlPath + "\" /F", out code);
+                }
+                else
+                {
+                    output = RunSchtasks("/Delete /TN \"" + AutoStartTaskName + "\" /F", out code);
+                    if (code != 0 && !AutoStartTaskExists()) { code = 0; output = ""; }
+                }
+                if (code != 0)
+                {
+                    MessageBox.Show(this, "设置开机自启动失败：\n" + output, "桌宠水冷屏", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    _chkAutoStart.Checked = !want;
+                    return;
+                }
+                bool exists = AutoStartTaskExists();
+                if (exists != want)
+                {
+                    MessageBox.Show(this, "开机自启动设置核对失败，请检查 Windows 任务计划权限。", "桌宠水冷屏", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    _chkAutoStart.Checked = exists;
+                    return;
+                }
+                if (want)
+                {
+                    MessageBox.Show(this, "开机自启动已开启。\n\n下次登录 Windows 时，控制软件会在托盘启动（不会自动开始水冷屏推流）。\n需要时请从右下角托盘图标右键选择「开启水冷屏」。", "桌宠水冷屏", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+                else
+                {
+                    MessageBox.Show(this, "已取消开机自启动。", "桌宠水冷屏", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, "设置开机自启动出错：\n" + ex.Message, "桌宠水冷屏", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                _chkAutoStart.Checked = !want;
+            }
+            finally
+            {
+                this.Cursor = Cursors.Default;
+                _autoStartBusy = false;
+            }
+        }
+
         private void HideToTray()
         {
             if (!Visible) return;
@@ -584,8 +757,8 @@ namespace DshPetLcd.Gui
 
         private void RestoreFromTray()
         {
-            if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
             if (!Visible) Show();
+            if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
             Activate();
             BringToFront();
         }
@@ -625,6 +798,12 @@ namespace DshPetLcd.Gui
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
             if (_timer != null) _timer.Stop();
+            _showThreadStop = true;
+            try
+            {
+                if (_showEvent != null) { _showEvent.Set(); _showWaiter.Join(300); _showEvent.Dispose(); }
+            }
+            catch { }
             if (_notifyIcon != null)
             {
                 try { _notifyIcon.Visible = false; _notifyIcon.Dispose(); } catch { }
