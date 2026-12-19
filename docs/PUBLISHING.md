@@ -1,6 +1,7 @@
 # Packaging & publishing notes
 
 > Release repository: https://github.com/Lonelylongly/dsh-pet-lcd
+> Release asset: https://github.com/Lonelylongly/dsh-pet-lcd/releases/download/v0.1.0/dsh-pet-lcd-0.1.0.tgz
 > The remaining submission step (after the repository has existed for one day)
 > is to add `submission/Lonelylongly__dsh-pet-lcd.yml` to awesome-dsh-plugin as
 > `data/plugins/Lonelylongly__dsh-pet-lcd.yml` via a PR.
